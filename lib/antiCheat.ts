@@ -4,7 +4,7 @@
  */
 
 import config from 'config'
-import colors from 'colors/safe'
+import colors from './colors'
 import path from 'path'
 import fs from 'fs'
 import { retrieveCodeSnippet } from '../routes/vulnCodeSnippet'
@@ -14,8 +14,6 @@ import { getCodeChallenges } from './codingChallenges'
 import logger from './logger'
 import { type NextFunction, type Request, type Response } from 'express'
 import * as utils from './utils'
-// @ts-expect-error FIXME due to non-existing type definitions for median
-import median from 'median'
 import { type ChallengeKey } from '@juice-shop/models/challenge'
 
 const tightlyCoupledChallenges = {
@@ -39,7 +37,7 @@ const trivialChallenges = ['errorHandlingChallenge', 'privacyPolicyChallenge', '
 const solves: Array<{ challenge: any, phase: string, timestamp: Date, cheatScore: number }> = [{ challenge: {}, phase: 'server start', timestamp: new Date(), cheatScore: 0 }] // seed with server start timestamp
 
 const preSolveInteractions: Array<{ challengeKey: ChallengeKey, urlFragments: string[], interactions: boolean[] }> = [
-  { challengeKey: 'missingEncodingChallenge', urlFragments: ['/assets/public/images/uploads/%F0%9F%98%BC-'], interactions: [false] },
+  { challengeKey: 'missingEncodingChallenge', urlFragments: ['/assets/public/images/uploads/%E1%93%9A%E1%98%8F%E1%97%A2-'], interactions: [false] },
   { challengeKey: 'directoryListingChallenge', urlFragments: ['/ftp'], interactions: [false] },
   { challengeKey: 'easterEggLevelOneChallenge', urlFragments: ['/ftp', '/ftp/eastere.gg'], interactions: [false, false] },
   { challengeKey: 'easterEggLevelTwoChallenge', urlFragments: ['/ftp', '/gur/qrif/ner/fb/shaal/gurl/uvq/na/rnfgre/rtt/jvguva/gur/rnfgre/rtt'], interactions: [false, false] },
@@ -61,9 +59,11 @@ const challengeSourceFiles: Record<string, string[]> = {
 }
 
 export const checkForPreSolveInteractions = () => ({ url }: Request, res: Response, next: NextFunction) => {
+  const normalizedPath = url.split('?')[0].toLowerCase()
   preSolveInteractions.forEach((preSolveInteraction) => {
     for (let i = 0; i < preSolveInteraction.urlFragments.length; i++) {
-      if (url.endsWith(preSolveInteraction.urlFragments[i])) {
+      const fragment = preSolveInteraction.urlFragments[i].toLowerCase()
+      if (normalizedPath.endsWith(fragment) || normalizedPath.endsWith(`${fragment}/`)) {
         preSolveInteraction.interactions[i] = true
       }
     }
@@ -146,6 +146,12 @@ export const calculateFixItCheatScore = async (challenge: Challenge) => {
   logger.info(`Cheat score for "Fix it" phase of ${colors.cyan(challenge.key)} solved in ${Math.round(minutesSincePreviousSolve)}min (expected ~${minutesExpectedToSolve}min): ${cheatScore < 0.33 ? colors.green(cheatScore.toString()) : (cheatScore < 0.66 ? colors.yellow(cheatScore.toString()) : colors.red(cheatScore.toString()))}`)
   solves.push({ challenge, phase: 'fix it', timestamp, cheatScore })
   return cheatScore
+}
+
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
 }
 
 export const totalCheatScore = () => {
